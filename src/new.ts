@@ -3,6 +3,7 @@ import type { Bot } from 'mineflayer'
 import type { Food as MdFood } from 'minecraft-data'
 import type { StrictEventEmitter } from 'strict-event-emitter-types'
 import { EventEmitter } from 'events'
+import { getAllItems, getHand, getHandWithItem, customEquip } from './inventory.js'
 
 // Modified to include 'auto' mode from old implementation
 type FoodSelection = MdFood | Item | number | string
@@ -253,14 +254,14 @@ export class EatUtil extends (EventEmitter as {
     private normalizeFoodChoice(sel?: FoodSelection): Item | undefined {
         if (sel == null) return undefined
         else if (typeof sel === 'string')
-            return this.bot.util.inv.getAllItems().find((i) => i.name === sel)
+            return getAllItems(this.bot).find((i) => i.name === sel)
         else if (typeof sel === 'number')
-            return this.bot.util.inv.getAllItems().find((i) => i.type === sel)
+            return getAllItems(this.bot).find((i) => i.type === sel)
         else if (typeof sel === 'object' && 'name' in sel && 'type' in sel) return sel as Item
 
         const fsel = sel as MdFood
 
-        return this.bot.util.inv.getAllItems().find((i) => i.type === fsel.id)
+        return getAllItems(this.bot).find((i) => i.type === fsel.id)
     }
 
     /**
@@ -279,7 +280,7 @@ export class EatUtil extends (EventEmitter as {
 
         if (choice != null) opts.food = choice
         else {
-            const allItems = this.bot.util.inv.getAllItems()
+            const allItems = getAllItems(this.bot)
             const choices = this.findBestChoices(allItems, opts.priority as FoodPriority)
 
             if (choices.length == 0) {
@@ -362,13 +363,13 @@ export class EatUtil extends (EventEmitter as {
         }
 
         // get current item in hand + wanted hand
-        const currentItem = this.bot.util.inv.getHandWithItem(opts.offhand)
+        const currentItem = getHandWithItem(this.bot, opts.offhand)
         const switchedItems = currentItem != opts.food
-        const wantedHand = this.bot.util.inv.getHand(opts.offhand)
+        const wantedHand = getHand(opts.offhand)
 
         // if not already holding item, equip item
         if (switchedItems) {
-            const equipped = await this.bot.util.inv.customEquip(opts.food, wantedHand)
+            const equipped = await customEquip(this.bot, opts.food, wantedHand)
 
             // if fail to equip, throw error.
             if (!equipped) {
@@ -408,7 +409,7 @@ export class EatUtil extends (EventEmitter as {
                 // mean "eat done, hand settled". Fire-and-forget here let
                 // finish listeners race a still-pending restore (and a failed
                 // restore vanished silently).
-                try { await this.bot.util.inv.customEquip(currentItem, wantedHand) } catch { /* hand restore is best-effort */ }
+                try { await customEquip(this.bot, currentItem, wantedHand) } catch { /* hand restore is best-effort */ }
             }
 
             delete this._rejectionBinding
@@ -468,8 +469,7 @@ export class EatUtil extends (EventEmitter as {
         // pick a non-consumable.
         let choice: Item | undefined
         if (!hungerLow && this.bot.food >= 20) {
-            choice = this.bot.util.inv
-                .getAllItems()
+            choice = getAllItems(this.bot)
                 .find((i) => i.name in this.foodsByName &&
                     !this.opts.bannedFood.includes(i.name) &&
                     this.canConsumeNow(i.name))
